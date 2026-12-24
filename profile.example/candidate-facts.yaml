@@ -1,0 +1,39 @@
+# Placeholder candidate facts. Every value here is fake.
+# Copy this dir to your private profile dir (default ~/Documents/jobhunt/profile,
+# env JH_PROFILE_DIR) and replace with your real data. Never commit the real one.
+name: Jane Doe
+email: jane.doe@example.com
+phone: "+1 555 010 0100"
+location: Springfield, Example State
+links:
+  github: https://github.com/janedoe-example
+  linkedin: https://www.linkedin.com/in/janedoe-example
+  portfolio: https://janedoe-example.example.net
+headline: Staff Widget Engineer
+summary: >-
+  Jane builds widgets at scale. Ten years across example industries,
+  from tiny example startups to large example corporations.
+skills:
+  - widget orchestration
+  - example-driven development
+  - widget reliability
+experience:
+  - company: Example Corp
+    title: Senior Widget Engineer
+    start: "2019-01"
+    end: null
+    highlights:
+      - Led a team of five example engineers shipping example widgets.
+      - Cut widget latency by half in an example migration.
+  - company: Example Startup
+    title: Widget Engineer
+    start: "2014-06"
+    end: "2018-12"
+    highlights:
+      - Built the first version of the example widget pipeline.
+education:
+  - school: Example University
+    degree: BS Example Science
+    year: 2014
+work_authorization: example citizen, no sponsorship needed
+salary_expectations: negotiable, market rate

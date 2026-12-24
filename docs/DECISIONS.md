@@ -39,3 +39,9 @@ Decisions D1-D12 were made in the 2026-12-24 architecture conversation between K
 | D12 | Open-source onboarding and packaging are deferred. | Structure for it (D8), build it only after the hunt pays off. |
 
 Newest entries go below this line, newest last.
+
+## 2026-12-24 — WO1: Contracts and skeleton
+- Decisions: Port 8787 confirmed (nothing else binds it). /snapshot shape recorded as flat (`queue.FormFill.Prefill`) with the flat-vs-nested question left to WO5; flat is the default if WO5 does not change it. No generic Note command: notes ride on transitions as `Transitioned` payload fields. Engine moves a lead from a machine station after a `ToolSucceeded` event, and human stations admit exactly one lead per kind (WIP-1 enforced at transition time, rejection code `WipLimit`). Added `Aged`, `PrioritySet`, and `CommandRejected` event types to the registry so ticklers, priority edits, and rejections stay legible in the event log.
+- Deviations: None.
+- Learnings: The design doc's station chains are unchanged; the contract docs only add the transition tables the design left implicit. XOutreach encodes the automation-forbidden rule by having no tool actor in its table at all.
+- Impact on later WOs: WO2 implements the transition table and the fold-the-events projection test. WO3 consumes the job spec/result and exit-code contract plus the retry semantics for exit 1. WO5 finalizes the /snapshot shape and the provisional claims endpoints. WO6 mirrors GET /snapshot and WS /events. WO8 binds editor lint rules to the app. WO4 ports tools against the CLI contract and the purity rules.
