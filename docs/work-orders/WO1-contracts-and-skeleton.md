@@ -1,5 +1,5 @@
 # WO1: Contracts and Skeleton
-Status: Not started | Decided: 2026-12-24
+Status: Done (2026-12-24) — see the WO1 entry in docs/DECISIONS.md. Note: this work order predated the minimization pass; its contracts are provisional scaffolding. Later WOs (and feature sessions) should simplify them freely and log changes in DECISIONS.md, not treat them as gospel.
 
 ## Mission
 Turn the decided architecture into normative contract docs and a building monorepo skeleton. Nothing proceeds without this; every later WO codes against these contracts, not against memory.

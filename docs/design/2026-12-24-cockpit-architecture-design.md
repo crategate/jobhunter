@@ -1,6 +1,6 @@
 # Cockpit Architecture Design
 
-**Status:** Decided 2026-12-24
+**Status:** Decided 2026-12-24, minimized same day. This document records direction and big ideas only. Specific shapes in it — the five lead kinds, their station chains, the command enum — were first-pass scaffolding realized in WO1's contracts. They are provisional: simplify and revise them feature by feature, logging changes in docs/DECISIONS.md. If this doc and the code disagree, the code and DECISIONS.md win.
 
 ## 1. Intent & Why
 
