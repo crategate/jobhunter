@@ -51,3 +51,38 @@ Newest entries go below this line, newest last.
 - Deviations: None.
 - Learnings: The design doc's station chains are unchanged; the contract docs only add the transition tables the design left implicit. XOutreach encodes the automation-forbidden rule by having no tool actor in its table at all.
 - Impact on later WOs: WO2 implements the transition table and the fold-the-events projection test. WO3 consumes the job spec/result and exit-code contract plus the retry semantics for exit 1. WO5 finalizes the /snapshot shape and the provisional claims endpoints. WO6 mirrors GET /snapshot and WS /events. WO8 binds editor lint rules to the app. WO4 ports tools against the CLI contract and the purity rules.
+
+## 2026-12-25 — WO2: Engine core
+- Decisions: State set kept exactly as WO2 specifies: `New → Preparing → Ready → Now → Done | Skipped`. History is recorded as an append-only `events` table (seq, lead_id, from_state, to_state, actor, at, note) — WO2 allowed "events or an audit column"; events chosen because it keeps the history inspectable and matches D3's direction. Every transition writes one event row and updates the projected `leads` row in the same transaction. Intake synchronously advances `New → Preparing → Ready` in one transaction (Preparing is a no-op marker; what preparation means is WO4's job), so `New`/`Preparing` are never observable via the API. The six endpoints only; `take` requires `Ready` and rejects with `WipLimit` while any lead is in `Now`; `done` requires `Now`; `skip` accepts `Ready | Now`. `GET /next` returns the oldest `Ready` lead by `created_at`. Config from env only: `JH_DB_PATH` (default `./var/jobhunter.db`, parent dir auto-created) and `JH_PORT` (default 8787), bound to 127.0.0.1. New deps: rusqlite (bundled sqlite), axum+tokio, serde/serde_json, uuid, chrono. Verify: `cargo test` 10/10 pass (transition rules, WIP-1 rejection, intake→now→done flow, history path); `cargo clippy --all-targets -- -D warnings` clean; `cargo fmt --check` clean; `scripts/smoke.sh` curl transcript pasted below.
+- Deviations (all trims of the demoted WO1 contracts, per the minimization directive): lead-model.md's five kinds, station chains, per-kind transition tables, WIP-per-kind, and priority/follow_up_due are NOT implemented — `kind` is a free string column defaulting to `Unclassified`, states are the six above, WIP-1 is global (one `Now` lead total, not per kind). api.md's X-Actor header, `/snapshot`, `/leads/:id`, `/leads/:id/commands`, WS `/events`, and claims are not implemented. Error codes kept: `lead_not_found`, `illegal_transition`, `WipLimit`, `validation_error`; response shape `{error:{code,message}}` kept. Actors recorded in events are `engine` (intake advance) and `human` (take/done/skip) — no tool/agent actors yet. Contract docs left untouched; the code + this entry supersede them for the WO2 surface.
+- Learnings: Contract docs should be updated to match, but per the minimization entry they are provisional scaffolding and the boss reads DECISIONS first — logged here instead of editing four contract files that feature sessions will rewrite anyway. axum 0.8 route paths use `{id}` braces; `tokio::net::TcpListener` required (std listener does not implement axum's `Listener`). Skip body is optional JSON (`Option<Json<SkipBody>>`) so bare POSTs work.
+- Impact on later WOs: WO3 (app shell) consumes exactly these six endpoints on 127.0.0.1:8787; lead JSON shape is `{id, url, kind, state, payload_json, created_at, updated_at}` and `/now`+`/next` return `{lead: <lead|null>}`. WO4 (scan intake) owns classification of `kind` and the auto-lead path; it will likely add the auto-advance logic at intake (currently hard-wired to Ready) and owns deciding what "Preparing" does. WO5+ feature sessions own re-introducing per-kind behavior, priority, and the richer API surface.
+
+Smoke transcript (scripts/smoke.sh, temp db, 2026-12-25):
+```
+## POST /leads (intake two leads)
+{"id":"518832e2-...","url":"https://acme.example/jobs/senior-eng","kind":"FormFill","state":"Ready","payload_json":{"title":"Senior Engineer"},...}  -> HTTP 201
+{"id":"a8e71f9b-...","url":"https://globex.example/careers/apply","kind":"CoverLetter","state":"Ready","payload_json":null,...}  -> HTTP 201
+## GET /next (oldest ready lead)
+{"lead":{"id":"518832e2-...","state":"Ready",...}}  -> HTTP 200
+## POST /leads/518832e2.../take
+{"id":"518832e2-...","state":"Now",...}  -> HTTP 200
+## GET /now
+{"lead":{"id":"518832e2-...","state":"Now",...}}  -> HTTP 200
+## WIP-1: take second lead while one is in Now
+{"error":{"code":"WipLimit","message":"a lead is already in Now; finish or skip it first"}}  -> HTTP 409
+## POST /leads/518832e2.../done
+{"id":"518832e2-...","state":"Done",...}  -> HTTP 200
+## POST /leads/a8e71f9b.../skip {"reason":"not a fit"}
+{"id":"a8e71f9b-...","state":"Skipped",...}  -> HTTP 200
+## GET /now and /next after
+{"lead":null}  -> HTTP 200
+{"lead":null}  -> HTTP 200
+## Event history of lead 1
+  seq=1 None -> New by engine
+  seq=2 New -> Preparing by engine
+  seq=3 Preparing -> Ready by engine
+  seq=7 Ready -> Now by human
+  seq=8 Now -> Done by human
+```
+(seq 4-6 are lead 2's intake events; events are global AUTOINCREMENT across leads.)

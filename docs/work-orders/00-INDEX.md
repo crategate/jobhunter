@@ -22,8 +22,8 @@ The daily scan keeps running (outside this repo). Its leads enter the engine and
 | WO | File | Mission | Depends on | Status |
 |----|------|---------|------------|--------|
 | WO1 | WO1-contracts-and-skeleton.md | Contracts + monorepo skeleton | none | Done |
-| WO2 | WO2-engine-core.md | Leads exist, pipeline moves, one at a time lands in the cockpit | WO1 | Next |
-| WO3 | WO3-app-shell.md | Minimal cockpit: current lead on screen, next getting ready | WO2 | |
+| WO2 | WO2-engine-core.md | Leads exist, pipeline moves, one at a time lands in the cockpit | WO1 | Done |
+| WO3 | WO3-app-shell.md | Minimal cockpit: current lead on screen, next getting ready | WO2 | Next |
 | WO4 | WO4-scan-intake.md | Scan output lands in the engine; auto leads flow through | WO2 | |
 | WO5 | WO5-feature-sessions.md | Placeholder — features begin, decided per session | WO3+WO4 | |
 

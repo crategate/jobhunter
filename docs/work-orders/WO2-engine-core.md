@@ -20,11 +20,11 @@ Leads exist in the engine, move through a minimal pipeline, and exactly one at a
 
 ## Deliverables
 
-- [ ] sqlite store (per D3: engine is the sole writer, `var/jobhunter.db`, env `JH_DB_PATH`): a `leads` table — id, url, kind, state, payload (JSON), created/updated timestamps. Keep the columns minimal; add more only when a feature needs them.
-- [ ] Minimal states: `New → Preparing → Ready → Now → Done | Skipped`. Transitions are the only way state changes; each transition is recorded so the history is inspectable (events or an audit column — pick the simpler one and record it).
-- [ ] WIP-1: at most one lead in `Now`. Taking a lead while one is in `Now` is rejected. The engine advances `New → Preparing → Ready` without the human; what "preparing" does per lead is a feature concern — for now it is a no-op that marks the lead ready (auto-classify: needs-writing vs auto is WO4's job).
-- [ ] Minimal HTTP API on 127.0.0.1:8787: `POST /leads` (intake), `GET /now` (current lead or null), `GET /next` (next ready lead, for the "getting ready" strip), `POST /leads/:id/take`, `POST /leads/:id/done`, `POST /leads/:id/skip`. Nothing more — no WS, no snapshot endpoint, no claims.
-- [ ] Config from env only (`JH_DB_PATH`, port). No profile loading yet — that arrives with the feature that needs it.
+- [x] sqlite store (per D3: engine is the sole writer, `var/jobhunter.db`, env `JH_DB_PATH`): a `leads` table — id, url, kind, state, payload (JSON), created/updated timestamps. Keep the columns minimal; add more only when a feature needs them.
+- [x] Minimal states: `New → Preparing → Ready → Now → Done | Skipped`. Transitions are the only way state changes; each transition is recorded so the history is inspectable (events or an audit column — pick the simpler one and record it).
+- [x] WIP-1: at most one lead in `Now`. Taking a lead while one is in `Now` is rejected. The engine advances `New → Preparing → Ready` without the human; what "preparing" does per lead is a feature concern — for now it is a no-op that marks the lead ready (auto-classify: needs-writing vs auto is WO4's job).
+- [x] Minimal HTTP API on 127.0.0.1:8787: `POST /leads` (intake), `GET /now` (current lead or null), `GET /next` (next ready lead, for the "getting ready" strip), `POST /leads/:id/take`, `POST /leads/:id/done`, `POST /leads/:id/skip`. Nothing more — no WS, no snapshot endpoint, no claims.
+- [x] Config from env only (`JH_DB_PATH`, port). No profile loading yet — that arrives with the feature that needs it.
 
 ## Constraints
 
