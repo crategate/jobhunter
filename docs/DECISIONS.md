@@ -141,3 +141,9 @@ done: 0 created, 59 already existed (url match)   # idempotent
   Preparing -> Ready by engine
   Ready -> Done by engine - auto lead: no writing needed
 ```
+
+## 2026-12-24 — Audit pass (no WO number, read-only)
+- Decisions: None — audit only, at the boss's request for a foundational state check before feature work. Re-verified the working tree: 13/13 engine tests, clippy -D warnings clean, fmt clean, tsc -b clean, app dist builds, dev binary confirmed fresh by live curl (`GET /leads` -> 200, WS `/events` -> 101 upgrade).
+- Deviations: none.
+- Learnings: HEAD is one commit behind reality — the entire WO2-revision/WO3/WO4/foundation-pass-2 body (contracts rewrite, WS /events, history endpoints, app shell, scan intake) exists only as uncommitted working-tree changes. The working tree is the source of truth; commit it before building features on top. There is no launcher script (scripts/ has only smoke.sh + intake-scan.py) and no var/ dir yet — the sqlite file is auto-created on first boot at JH_DB_PATH (default ./var/jobhunter.db) and persists across boots because it is a plain file, engine sole writer.
+- Impact on later WOs: The next session should start by committing the working tree, then write the launcher script (boss-requested). The lead-gutter feature needs no engine work — `GET /leads?state=Ready` (oldest-first) already gives exactly the requested bottom-to-top queue semantics; only app-side store + component work, plus OS-level Brave window placement.

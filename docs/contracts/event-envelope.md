@@ -1,55 +1,41 @@
 # Event envelope contract
 
-Normative. Binds WO2 (event store), WO3 (dispatch and emission), WO5 (WS stream), WO6 (client store).
+Normative. Binds the engine's event log and everything that reads history.
 
-## 1. Envelope
+> Rewritten 2026-12-25 to match the implemented foundation (see DECISIONS
+> entries for WO2 and the 2026-12-25 boss directives). The original envelope
+> (UUID event ids, per-lead dense seq, closed type registry with
+> ToolSucceeded/ClaimCreated/Aged/…) lives in the design doc and may be
+> reintroduced by feature sessions.
 
-Every fact the system records is one event with these fields:
+## 1. Storage
+
+History is an append-only `events` table. Every transition writes one event
+row and updates the projected `leads` row in the same transaction.
+
+Row shape, served verbatim by `GET /leads/{id}/events`:
 
 | Field | Type | Rule |
 |-------|------|------|
-| `event_id` | UUID v4 | Primary key. Unique across all leads. |
-| `lead_id` | UUID v4 | The lead this event belongs to. |
-| `seq` | integer ≥ 0 | Monotonic per lead, dense from 0. First event of a lead has `seq` 0; each later event is previous plus 1. |
-| `at` | RFC 3339 timestamp with offset | Wall-clock time the event was committed. |
-| `actor` | enum | `engine`, `tool:<name>`, `agent:<id>`, or `human`. Same actor grammar as the lead model contract. |
-| `type` | snake_case string | From the closed registry in §3. |
-| `payload` | JSON object | Per-type schema in §3. Never null; use `{}` when a type carries no data. |
+| `seq` | integer | Global AUTOINCREMENT across all leads (not per-lead). Monotonic in commit order. |
+| `lead_id` | UUID string | The lead this event belongs to. |
+| `from_state` | state or null | `null` for the first event of a lead. |
+| `to_state` | state | The state after the transition. |
+| `actor` | string | `engine` or `human` (see lead-model contract §3). |
+| `at` | RFC 3339 timestamp with offset | Wall-clock commit time. |
+| `note` | string or null | Free text; the only way annotations ride along (there is no separate note command). |
 
-No other top-level fields. Extensions go inside `payload` per type.
+## 2. Guarantees
 
-## 2. Ordering and projection
+1. A lead's events, ordered by `seq`, reproduce its full state path — from
+   `New` to its current state.
+2. `seq` is globally monotonic, so cross-lead order in the table is commit
+   order. Consumers may not depend on cross-lead semantics, only on ordering.
+3. The engine is the only writer (D3).
 
-1. Events are totally ordered per lead by `seq`. This is the guarantee consumers rely on.
-2. Global order by `(at, event_id)` is best-effort. The engine commits events in commit order, but consumers must not depend on cross-lead ordering.
-3. **Projection rule:** the leads table is a projection. For every lead, folding that lead's events from `seq` 0 in order must reproduce the lead's current state exactly: kind, station, priority, `follow_up_due`, and derived fields. WO2 proves this with a test that folds a lead's events and diffs against the projected row.
-4. The engine is the only writer of events. Tools, agents, and the app propose transitions; the engine validates and appends.
+## 3. WS stream
 
-## 3. Event type registry
-
-Closed registry. Adding a type is a contract change.
-
-| Type | Actor | Payload schema | Meaning |
-|------|-------|----------------|---------|
-| `LeadCreated` | `engine` | `{kind, url, priority?, source?}` | Lead recorded. First event, `seq` 0. |
-| `Transitioned` | any | `{from, to, notes?}` | Station changed from `from` to `to`. `from` must equal the lead's current station; `to` must be legal per the transition table in the lead model contract. `notes` is free text for humans; it is the only way annotations ride along (see open decision in WO1: there is no separate note command). |
-| `ToolDispatched` | `engine` | `{job_id, tool, station, job_spec_ref}` | A tool run was dispatched for this lead. `job_id` is the idempotency key (see the tool CLI contract). |
-| `ToolSucceeded` | `tool:<name>` | `{job_id, exit_code, station_result}` | Tool exited 0. `station_result` is the tool's result object. |
-| `ToolFailed` | `tool:<name>` | `{job_id, exit_code, error}` | Tool exited 2 (expected failure). `error` follows the tool CLI error schema. |
-| `ToolCrashed` | `tool:<name>` | `{job_id, exit_code, stderr_tail}` | Tool exited 1. Engine treats as retryable (WO3 defines retry policy). |
-| `NeedsAgentRaised` | `engine` | `{from, reason}` | Lead parked in `NeedsAgent`. `from` is the originating station (lead model contract §4.1). |
-| `ClaimCreated` | `agent:<id>` | `{claim_id, why}` | An agent opened a claim on this lead. |
-| `ClaimResolved` | `agent:<id>` | `{claim_id, outcome, notes?}` | Claim closed; `outcome` is `resolved` or `abandoned`. |
-| `Aged` | `engine` | `{follow_up_due, priority_before, priority_after}` | Aging tickler fired (lead model contract §6). |
-| `CommandRejected` | `engine` | `{command, code, message}` | A proposed transition or command failed validation. Recorded for legibility; it changes no state. |
-| `PrioritySet` | `human` or `engine` | `{priority, reason?}` | Priority changed outside normal flow. |
-
-Field rules:
-
-- `from` and `to` in `Transitioned` use the station names from the lead model contract.
-- All payload objects may carry extra diagnostic keys only when prefixed `x_`. Unprefixed keys are reserved.
-- `Tool*` payloads always carry `job_id` so a lead's history links to the jobs table.
-
-## 4. WS stream mapping
-
-WO5 serves these events on `WS /events` verbatim, in commit order, with replay from a client-supplied `seq` on connect. The envelope on the wire is exactly the envelope in §1, serialized as JSON.
+`WS /events` broadcasts bare change notices (`{"type":"changed"}`) after
+every mutation — not event envelopes. See api.md §3.9. Serving full envelopes
+over the socket, with replay from a client-supplied seq, is a
+feature-session decision.
