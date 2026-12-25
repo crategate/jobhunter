@@ -58,3 +58,37 @@ for row in conn.execute(
 ):
     print("  seq=%s %s -> %s by %s" % row)
 EOF
+
+# --- WO4: the history endpoints + WS /events (nine-endpoint surface) ---
+
+echo '## GET /leads (history, all states)'
+b http://127.0.0.1:8787/leads
+
+echo '## GET /leads?state=Done,Skipped (filtered)'
+b 'http://127.0.0.1:8787/leads?state=Done,Skipped'
+
+echo "## GET /leads/$ID1/events (over HTTP)"
+b "http://127.0.0.1:8787/leads/$ID1/events"
+
+echo '## WS /events: a changed notice arrives after a mutation'
+python3 - <<'EOF'
+import json, threading, urllib.request
+import websocket
+
+got = []
+ws = websocket.create_connection("ws://127.0.0.1:8787/events", timeout=5)
+
+def mutate():
+    req = urllib.request.Request(
+        "http://127.0.0.1:8787/leads",
+        data=json.dumps({"url": "https://initech.example/jobs/3", "kind": "Manual"}).encode(),
+        headers={"Content-Type": "application/json"}, method="POST")
+    urllib.request.urlopen(req)
+
+t = threading.Thread(target=mutate)
+t.start()
+msg = json.loads(ws.recv())  # blocks until the broadcast lands
+t.join()
+ws.close()
+print(f"  received over WS: {msg}  -> {'OK' if msg == {'type': 'changed'} else 'UNEXPECTED'}")
+EOF

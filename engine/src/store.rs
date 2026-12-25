@@ -104,9 +104,11 @@ impl Store {
     }
 
     /// Intake a lead. The engine immediately advances it New → Preparing →
-    /// Ready; "preparing" is currently a no-op (WO2) — what preparation means
-    /// per lead is WO4's concern. The whole advance is one transaction so the
-    /// history is either complete or absent.
+    /// Ready; "preparing" is currently a no-op (WO2). If the intake payload
+    /// carries `classification: "auto"` (WO4: the scan says this lead needs
+    /// nothing written), the lead also advances straight through Ready → Done
+    /// in the same transaction — it was already filled during its time in
+    /// Preparing, so it only ever appears in history, never in Now.
     pub fn intake(&mut self, url: &str, kind: &str, payload: serde_json::Value) -> Result<Lead> {
         if url.is_empty() {
             return Err(EngineError::Validation("url".into()));
@@ -132,6 +134,16 @@ impl Store {
             "engine",
             None,
         )?;
+        if payload.get("classification").and_then(|c| c.as_str()) == Some("auto") {
+            Self::record_event(
+                &tx,
+                &id,
+                Some(State::Ready),
+                State::Done,
+                "engine",
+                Some("auto lead: no writing needed"),
+            )?;
+        }
         tx.commit()?;
 
         self.get(&id)
@@ -209,6 +221,29 @@ impl Store {
             Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
             Err(e) => Err(e.into()),
         }
+    }
+
+    /// All leads, optionally filtered by states, oldest first. Powers
+    /// `GET /leads` — the history view WO4's verify step needs.
+    pub fn list(&self, states: &[State]) -> Result<Vec<Lead>> {
+        let sql = if states.is_empty() {
+            format!(
+                "SELECT {} FROM leads ORDER BY created_at ASC",
+                Self::LEAD_COLUMNS
+            )
+        } else {
+            // States come from the closed State enum, so interpolating their
+            // quoted names is safe from injection.
+            let names: Vec<String> = states.iter().map(|s| format!("'{}'", s.as_str())).collect();
+            format!(
+                "SELECT {} FROM leads WHERE state IN ({}) ORDER BY created_at ASC",
+                Self::LEAD_COLUMNS,
+                names.join(", ")
+            )
+        };
+        let mut stmt = self.conn.prepare(&sql)?;
+        let rows = stmt.query_map([], Self::row_to_lead)?;
+        Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
     }
 
     /// Ready → Now. Rejected while another lead is in `Now` (WIP-1).
@@ -422,6 +457,25 @@ mod tests {
     }
 
     #[test]
+    fn list_filters_by_state_oldest_first() {
+        let mut s = store();
+        let a = s
+            .intake("https://x.example/a", "Manual", serde_json::json!({}))
+            .unwrap();
+        let _b = s
+            .intake("https://x.example/b", "Manual", serde_json::json!({}))
+            .unwrap();
+        s.take(&a.id).unwrap();
+        s.done(&a.id).unwrap();
+
+        assert_eq!(s.list(&[]).unwrap().len(), 2);
+        let done = s.list(&[State::Done]).unwrap();
+        assert_eq!(done.len(), 1);
+        assert_eq!(done[0].id, a.id);
+        assert_eq!(s.list(&[State::Ready, State::Done]).unwrap().len(), 2);
+    }
+
+    #[test]
     fn unknown_lead_is_404() {
         let mut s = store();
         assert_eq!(s.take("no-such-id").unwrap_err(), EngineError::NotFound);
@@ -434,6 +488,47 @@ mod tests {
             s.intake("", "Manual", serde_json::json!({})).unwrap_err(),
             EngineError::Validation("url".into())
         );
+    }
+
+    #[test]
+    fn auto_lead_flows_through_to_done_at_intake() {
+        let mut s = store();
+        let lead = s
+            .intake(
+                "https://x.example/jobs/auto",
+                "FormFill",
+                serde_json::json!({"classification": "auto"}),
+            )
+            .unwrap();
+        assert_eq!(lead.state, State::Done);
+
+        // An auto lead never occupies the pipeline.
+        assert!(s.next().unwrap().is_none());
+        assert!(s.now().unwrap().is_none());
+        let done = s.list(&[State::Done]).unwrap();
+        assert_eq!(done.len(), 1);
+
+        let events = s.events(&lead.id).unwrap();
+        let path: Vec<&str> = events.iter().map(|e| e.to_state.as_str()).collect();
+        assert_eq!(path, vec!["New", "Preparing", "Ready", "Done"]);
+        assert_eq!(
+            events[3].note.as_deref(),
+            Some("auto lead: no writing needed")
+        );
+    }
+
+    #[test]
+    fn human_classification_does_not_auto_advance() {
+        let mut s = store();
+        let lead = s
+            .intake(
+                "https://x.example/jobs/human",
+                "FormFill",
+                serde_json::json!({"classification": "human"}),
+            )
+            .unwrap();
+        assert_eq!(lead.state, State::Ready);
+        assert!(s.list(&[State::Done]).unwrap().is_empty());
     }
 
     #[test]
